@@ -1,14 +1,35 @@
 import { useEffect, useRef } from "react";
 import Hls from "hls.js";
-import { useRadioStore } from "../store/radio";
+import { useRadioStore, type PlayStatus } from "../store/radio";
 import {
   decideStreamRetry,
   ERROR_MESSAGE,
   type RetryKind,
 } from "../lib/streamRetry";
 
+const DEFAULT_TITLE = "Radio Garden";
+
 function isHlsUrl(url: string) {
   return /\.m3u8(\?|$)/i.test(url);
+}
+
+function toMediaSessionPlaybackState(
+  status: PlayStatus
+): MediaSessionPlaybackState {
+  if (status === "playing") return "playing";
+  if (status === "paused") return "paused";
+  return "none";
+}
+
+function getMediaSession(): MediaSession | null {
+  if (
+    typeof navigator === "undefined" ||
+    !("mediaSession" in navigator) ||
+    !navigator.mediaSession
+  ) {
+    return null;
+  }
+  return navigator.mediaSession;
 }
 
 // MediaError.MEDIA_ERR_NETWORK, inlined so the engine has no dependency on
@@ -263,6 +284,84 @@ export function AudioEngine() {
       .then(() => setStatus("playing"))
       .catch(() => setStatus("paused"));
   }, [status, current, setStatus]);
+
+  // Register Media Session action handlers once (issue #21)
+  useEffect(() => {
+    const ms = getMediaSession();
+    if (!ms) return;
+
+    const handleTogglePlay = () => {
+      useRadioStore.getState().togglePlay();
+    };
+    const noop = () => {};
+
+    const actions: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+      ["play", handleTogglePlay],
+      ["pause", handleTogglePlay],
+      ["seekbackward", noop],
+      ["seekforward", noop],
+      ["stop", noop],
+    ];
+
+    for (const [action, handler] of actions) {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Some platforms do not support every action (e.g. "stop")
+      }
+    }
+
+    return () => {
+      for (const [action] of actions) {
+        try {
+          ms.setActionHandler(action, null);
+        } catch {
+          // Ignore unsupported action cleanup
+        }
+      }
+      ms.metadata = null;
+      ms.playbackState = "none";
+    };
+  }, []);
+
+  // Sync Media Session Now Playing metadata when the station changes
+  useEffect(() => {
+    const ms = getMediaSession();
+    if (!ms) return;
+
+    if (!current) {
+      ms.metadata = null;
+      return;
+    }
+
+    if (typeof MediaMetadata !== "undefined") {
+      ms.metadata = new MediaMetadata({
+        title: current.name,
+        artist: `${current.city}, ${current.country}`,
+        album: DEFAULT_TITLE,
+      });
+    }
+  }, [current]);
+
+  // Sync Media Session playbackState with store status
+  useEffect(() => {
+    const ms = getMediaSession();
+    if (!ms) return;
+
+    ms.playbackState = toMediaSessionPlaybackState(status);
+  }, [status]);
+
+  // Update document.title while playing; reset on pause, station change, or unmount
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.title =
+      status === "playing" && current
+        ? `${current.name} — ${DEFAULT_TITLE}`
+        : DEFAULT_TITLE;
+    return () => {
+      document.title = DEFAULT_TITLE;
+    };
+  }, [current, status]);
 
   return <audio ref={ref} preload="none" playsInline className="hidden" />;
 }

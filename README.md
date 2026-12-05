@@ -33,7 +33,7 @@ Then open the app (dev server binds all interfaces on port 8080).
 ```bash
 npm run build    # production build → dist/
 npm run typecheck
-npm test         # vitest suite (78 tests over the store, retry decision and audio engine)
+npm test         # vitest suite (102 tests over the store, components, retry decision, audio engine and media session)
 ```
 
 ## Stack
