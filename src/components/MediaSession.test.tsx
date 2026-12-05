@@ -1,0 +1,280 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { AudioEngine } from "./AudioEngine";
+import { useRadioStore, type PlayStatus } from "../store/radio";
+import type { Station } from "../data/stations";
+
+const fipStation: Station = {
+  id: "fip",
+  name: "FIP",
+  city: "Paris",
+  country: "France",
+  lat: 48.8566,
+  lng: 2.3522,
+  streamUrl: "https://example.com/fip.mp3",
+};
+
+const kexpStation: Station = {
+  id: "kexp",
+  name: "KEXP 90.3",
+  city: "Seattle",
+  country: "USA",
+  lat: 47.6062,
+  lng: -122.3321,
+  streamUrl: "https://example.com/kexp.mp3",
+};
+
+class FakeMediaMetadata {
+  title: string;
+  artist: string;
+  album: string;
+  artwork: MediaImage[];
+
+  constructor(init: MediaMetadataInit = {}) {
+    this.title = init.title ?? "";
+    this.artist = init.artist ?? "";
+    this.album = init.album ?? "";
+    this.artwork = init.artwork ?? [];
+  }
+}
+
+type FakeMediaSession = {
+  metadata: FakeMediaMetadata | null;
+  playbackState: MediaSessionPlaybackState;
+  handlers: Map<MediaSessionAction, MediaSessionActionHandler | null>;
+  setActionHandler: ReturnType<typeof vi.fn>;
+};
+
+function createFakeMediaSession(): FakeMediaSession {
+  const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
+  return {
+    metadata: null,
+    playbackState: "none",
+    handlers,
+    setActionHandler: vi.fn(
+      (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+        handlers.set(action, handler);
+      }
+    ),
+  };
+}
+
+let fakeMediaSession: FakeMediaSession;
+const originalMediaSessionDescriptor = Object.getOwnPropertyDescriptor(
+  navigator,
+  "mediaSession"
+);
+const originalMediaMetadata = (globalThis as Record<string, unknown>)
+  .MediaMetadata;
+const originalPlay = HTMLMediaElement.prototype.play;
+const originalLoad = HTMLMediaElement.prototype.load;
+const originalPause = HTMLMediaElement.prototype.pause;
+
+function installMediaSessionMock(ms: FakeMediaSession) {
+  Object.defineProperty(navigator, "mediaSession", {
+    value: ms,
+    configurable: true,
+    writable: true,
+  });
+  (globalThis as Record<string, unknown>).MediaMetadata = FakeMediaMetadata;
+}
+
+function uninstallMediaSessionMock() {
+  if (originalMediaSessionDescriptor) {
+    Object.defineProperty(
+      navigator,
+      "mediaSession",
+      originalMediaSessionDescriptor
+    );
+  } else {
+    delete (navigator as unknown as Record<string, unknown>).mediaSession;
+  }
+  if (originalMediaMetadata === undefined) {
+    delete (globalThis as Record<string, unknown>).MediaMetadata;
+  } else {
+    (globalThis as Record<string, unknown>).MediaMetadata =
+      originalMediaMetadata;
+  }
+}
+
+beforeEach(() => {
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  fakeMediaSession = createFakeMediaSession();
+  installMediaSessionMock(fakeMediaSession);
+  document.title = "Radio Garden";
+
+  HTMLMediaElement.prototype.play = vi.fn(() => Promise.resolve());
+  HTMLMediaElement.prototype.load = vi.fn();
+  HTMLMediaElement.prototype.pause = vi.fn();
+
+  useRadioStore.setState({
+    current: null,
+    status: "idle",
+    volume: 0.85,
+    muted: false,
+    errorMessage: null,
+    favorites: [],
+    searchOpen: false,
+    searchQuery: "",
+    flyToId: null,
+    userInteracting: false,
+    audioEl: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  uninstallMediaSessionMock();
+  HTMLMediaElement.prototype.play = originalPlay;
+  HTMLMediaElement.prototype.load = originalLoad;
+  HTMLMediaElement.prototype.pause = originalPause;
+  document.title = "Radio Garden";
+});
+
+describe("AudioEngine Media Session integration (issue #21)", () => {
+  it("maps every store status to the expected MediaSession playbackState", () => {
+    render(<AudioEngine />);
+
+    const expectedMapping: Array<[PlayStatus, MediaSessionPlaybackState]> = [
+      ["idle", "none"],
+      ["loading", "none"],
+      ["playing", "playing"],
+      ["paused", "paused"],
+      ["error", "none"],
+    ];
+
+    for (const [status, expectedPlaybackState] of expectedMapping) {
+      act(() => {
+        useRadioStore.setState({ status });
+      });
+      expect(fakeMediaSession.playbackState).toBe(expectedPlaybackState);
+    }
+  });
+
+  it("updates MediaMetadata when the selected station changes and clears it when null", () => {
+    render(<AudioEngine />);
+    expect(fakeMediaSession.metadata).toBeNull();
+
+    act(() => {
+      useRadioStore.setState({ current: fipStation, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata).toBeInstanceOf(FakeMediaMetadata);
+    expect(fakeMediaSession.metadata?.title).toBe("FIP");
+    expect(fakeMediaSession.metadata?.artist).toBe("Paris, France");
+    expect(fakeMediaSession.metadata?.album).toBe("Radio Garden");
+
+    act(() => {
+      useRadioStore.setState({ current: kexpStation, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata?.title).toBe("KEXP 90.3");
+    expect(fakeMediaSession.metadata?.artist).toBe("Seattle, USA");
+    expect(fakeMediaSession.metadata?.album).toBe("Radio Garden");
+
+    act(() => {
+      useRadioStore.setState({ current: null, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata).toBeNull();
+  });
+
+  it("wires play/pause handlers to store togglePlay and registers no-op seek/stop handlers", () => {
+    const togglePlaySpy = vi.spyOn(useRadioStore.getState(), "togglePlay");
+    const { unmount } = render(<AudioEngine />);
+
+    const playHandler = fakeMediaSession.handlers.get("play");
+    const pauseHandler = fakeMediaSession.handlers.get("pause");
+    const seekBackward = fakeMediaSession.handlers.get("seekbackward");
+    const seekForward = fakeMediaSession.handlers.get("seekforward");
+    const stopHandler = fakeMediaSession.handlers.get("stop");
+
+    expect(typeof playHandler).toBe("function");
+    expect(typeof pauseHandler).toBe("function");
+    expect(typeof seekBackward).toBe("function");
+    expect(typeof seekForward).toBe("function");
+    expect(typeof stopHandler).toBe("function");
+
+    act(() => {
+      playHandler?.({ action: "play" });
+      pauseHandler?.({ action: "pause" });
+    });
+    expect(togglePlaySpy).toHaveBeenCalledTimes(2);
+
+    // Live radio: seek/stop handlers are no-ops and do not throw or call togglePlay
+    expect(() => {
+      seekBackward?.({ action: "seekbackward" });
+      seekForward?.({ action: "seekforward" });
+      stopHandler?.({ action: "stop" });
+    }).not.toThrow();
+    expect(togglePlaySpy).toHaveBeenCalledTimes(2);
+
+    unmount();
+    expect(fakeMediaSession.handlers.get("play")).toBeNull();
+    expect(fakeMediaSession.handlers.get("pause")).toBeNull();
+    expect(fakeMediaSession.handlers.get("seekbackward")).toBeNull();
+    expect(fakeMediaSession.handlers.get("seekforward")).toBeNull();
+    expect(fakeMediaSession.handlers.get("stop")).toBeNull();
+    expect(fakeMediaSession.metadata).toBeNull();
+    expect(fakeMediaSession.playbackState).toBe("none");
+
+    togglePlaySpy.mockRestore();
+  });
+
+  it("updates document.title while playing and resets on pause, station change, and unmount", () => {
+    const { unmount } = render(<AudioEngine />);
+    expect(document.title).toBe("Radio Garden");
+
+    // Selected but idle -> default title
+    act(() => {
+      useRadioStore.setState({ current: fipStation, status: "idle" });
+    });
+    expect(document.title).toBe("Radio Garden");
+
+    // Playing -> "<station> — Radio Garden"
+    act(() => {
+      useRadioStore.setState({ status: "playing" });
+    });
+    expect(document.title).toBe("FIP — Radio Garden");
+
+    // Paused -> default title
+    act(() => {
+      useRadioStore.setState({ status: "paused" });
+    });
+    expect(document.title).toBe("Radio Garden");
+
+    // Playing again, then switching station (selectStation sets status="loading")
+    act(() => {
+      useRadioStore.setState({ status: "playing" });
+    });
+    expect(document.title).toBe("FIP — Radio Garden");
+
+    act(() => {
+      useRadioStore.setState({ current: kexpStation, status: "idle" });
+    });
+    expect(document.title).toBe("Radio Garden");
+
+    act(() => {
+      useRadioStore.setState({ status: "playing" });
+    });
+    expect(document.title).toBe("KEXP 90.3 — Radio Garden");
+
+    // Unmount while playing -> resets to default title
+    unmount();
+    expect(document.title).toBe("Radio Garden");
+  });
+
+  it("does not throw when navigator.mediaSession is unavailable", async () => {
+    uninstallMediaSessionMock();
+    expect("mediaSession" in navigator).toBe(false);
+
+    const { unmount } = render(<AudioEngine />);
+    await act(async () => {
+      useRadioStore.getState().selectStation(fipStation);
+    });
+    expect(useRadioStore.getState().status).toBe("playing");
+    expect(document.title).toBe("FIP — Radio Garden");
+
+    unmount();
+    expect(document.title).toBe("Radio Garden");
+  });
+});
