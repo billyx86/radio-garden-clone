@@ -164,6 +164,12 @@ describe("AudioEngine Media Session integration (issue #21)", () => {
     expect(fakeMediaSession.metadata?.title).toBe("FIP");
     expect(fakeMediaSession.metadata?.artist).toBe("Paris, France");
     expect(fakeMediaSession.metadata?.album).toBe("Radio Garden");
+    expect(fakeMediaSession.metadata?.artwork).toHaveLength(1);
+    expect(fakeMediaSession.metadata?.artwork[0]?.src).toMatch(
+      /^data:image\/svg\+xml,.+/
+    );
+    expect(fakeMediaSession.metadata?.artwork[0]?.sizes).toBe("512x512");
+    expect(fakeMediaSession.metadata?.artwork[0]?.type).toBe("image/svg+xml");
 
     act(() => {
       useRadioStore.setState({ current: kexpStation, status: "idle" });
