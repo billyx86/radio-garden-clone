@@ -285,19 +285,24 @@ export function AudioEngine() {
       .catch(() => setStatus("paused"));
   }, [status, current, setStatus]);
 
-  // Register Media Session action handlers once (issue #21)
+  // Register Media Session action handlers once (issues #21, #26)
   useEffect(() => {
     const ms = getMediaSession();
     if (!ms) return;
 
-    const handleTogglePlay = () => {
-      useRadioStore.getState().togglePlay();
+    const handlePlay = () => {
+      const state = useRadioStore.getState();
+      if (state.status === "playing") return;
+      state.play();
+    };
+    const handlePause = () => {
+      useRadioStore.getState().pause();
     };
     const noop = () => {};
 
     const actions: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
-      ["play", handleTogglePlay],
-      ["pause", handleTogglePlay],
+      ["play", handlePlay],
+      ["pause", handlePause],
       ["seekbackward", noop],
       ["seekforward", noop],
       ["stop", noop],
