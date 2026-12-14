@@ -177,6 +177,39 @@ describe("Player", () => {
     expect(queryByTestId("player-error")).toBeNull();
   });
 
+  it("retries the current stream and clears the error message when Retry is clicked", () => {
+    const originalRetry = useRadioStore.getState().retryCurrent;
+    const retrySpy = vi.fn(originalRetry);
+    useRadioStore.setState({
+      current: testStation,
+      status: "error",
+      errorMessage: "Stream failed to load. Try another station.",
+      retryCurrent: retrySpy,
+    });
+
+    try {
+      const { getByTestId, queryByTestId } = render(<Player />);
+      const banner = getByTestId("player-error");
+      const retryBtn = getByTestId("player-retry") as HTMLButtonElement;
+
+      expect(banner.contains(retryBtn)).toBe(true);
+      expect(banner.textContent).toContain(
+        "Stream failed to load. Try another station."
+      );
+      expect(retryBtn.getAttribute("aria-label")).toBe("Retry stream");
+      expect(retryBtn.disabled).toBe(false);
+
+      fireEvent.click(retryBtn);
+
+      expect(retrySpy).toHaveBeenCalledTimes(1);
+      expect(useRadioStore.getState().status).toBe("loading");
+      expect(useRadioStore.getState().errorMessage).toBeNull();
+      expect(queryByTestId("player-error")).toBeNull();
+    } finally {
+      useRadioStore.setState({ retryCurrent: originalRetry });
+    }
+  });
+
   it("toggles favorite state reactively from the player favorite button", () => {
     useRadioStore.setState({
       current: testStation,
