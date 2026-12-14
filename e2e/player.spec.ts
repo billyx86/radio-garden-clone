@@ -40,12 +40,20 @@ for (const s of HLS_STREAMS) {
 
 const player = (page: Page) => page.locator('[data-testid="player"]');
 
-async function bootApp(page: Page, opts: { abort?: string[] } = {}) {
+async function bootApp(
+  page: Page,
+  opts: {
+    abort?: string[];
+    shouldAbort?: (url: string) => boolean;
+    onRequest?: (url: string) => void;
+  } = {},
+) {
   const abort = new Set(opts.abort ?? []);
   await page.route("**/*", async (route) => {
     const url = route.request().url();
     if (url.startsWith("http://localhost")) return route.continue();
-    if (abort.has(url)) return route.abort();
+    opts.onRequest?.(url);
+    if (abort.has(url) || opts.shouldAbort?.(url)) return route.abort();
     if (HLS_STREAMS.some((s) => s.streamUrl === url)) {
       return route.fulfill({
         status: 200,
@@ -176,6 +184,35 @@ test.describe("audio player (e2e, stubbed streams)", () => {
     await selectStation(page, "kexp", "KEXP");
     await expect(player(page)).toHaveAttribute("data-status", "playing");
     await expect(page.locator('[data-testid="player-error"]')).toBeHidden();
+  });
+
+  test("clicking Retry in the error banner re-requests the stream and recovers (issue #30)", async ({
+    page,
+  }) => {
+    const npr = stations.find((s) => s.id === "npr")!;
+    let failStream = true;
+    let streamRequests = 0;
+
+    await bootApp(page, {
+      onRequest: (url) => {
+        if (url === npr.streamUrl) streamRequests += 1;
+      },
+      shouldAbort: (url) => url === npr.streamUrl && failStream,
+    });
+
+    await selectStation(page, "npr", "NPR");
+    await expect(player(page)).toHaveAttribute("data-status", "error");
+    await expect(page.locator('[data-testid="player-error"]')).toBeVisible();
+    const requestsBeforeRetry = streamRequests;
+    expect(requestsBeforeRetry).toBeGreaterThanOrEqual(1);
+
+    // Let the next attempt succeed and click Retry.
+    failStream = false;
+    await page.locator('[data-testid="player-retry"]').click();
+
+    await expect(player(page)).toHaveAttribute("data-status", "playing");
+    await expect(page.locator('[data-testid="player-error"]')).toBeHidden();
+    expect(streamRequests).toBeGreaterThan(requestsBeforeRetry);
   });
 
   test("favoriting a station lists it under the favorites tab", async ({
