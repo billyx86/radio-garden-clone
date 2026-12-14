@@ -9,6 +9,25 @@ import {
 
 const DEFAULT_TITLE = "Radio Garden";
 
+// Static inline SVG cover art for Media Session Now Playing surfaces (issue #27).
+// MediaMetadata requires data: or absolute URLs; an inline data: URL works under
+// any deployment base path without extra static assets or asset pipeline config.
+const MEDIA_SESSION_ARTWORK: MediaImage[] = [
+  {
+    src:
+      "data:image/svg+xml," +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
+          '<rect width="512" height="512" rx="96" fill="#0b0f1a"/>' +
+          '<circle cx="256" cy="256" r="144" fill="#4ade80" fill-opacity="0.18"/>' +
+          '<circle cx="256" cy="256" r="80" fill="#4ade80"/>' +
+          "</svg>"
+      ),
+    sizes: "512x512",
+    type: "image/svg+xml",
+  },
+];
+
 function isHlsUrl(url: string) {
   return /\.m3u8(\?|$)/i.test(url);
 }
@@ -285,19 +304,24 @@ export function AudioEngine() {
       .catch(() => setStatus("paused"));
   }, [status, current, setStatus]);
 
-  // Register Media Session action handlers once (issue #21)
+  // Register Media Session action handlers once (issues #21, #26)
   useEffect(() => {
     const ms = getMediaSession();
     if (!ms) return;
 
-    const handleTogglePlay = () => {
-      useRadioStore.getState().togglePlay();
+    const handlePlay = () => {
+      const state = useRadioStore.getState();
+      if (state.status === "playing") return;
+      state.play();
+    };
+    const handlePause = () => {
+      useRadioStore.getState().pause();
     };
     const noop = () => {};
 
     const actions: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
-      ["play", handleTogglePlay],
-      ["pause", handleTogglePlay],
+      ["play", handlePlay],
+      ["pause", handlePause],
       ["seekbackward", noop],
       ["seekforward", noop],
       ["stop", noop],
@@ -339,6 +363,7 @@ export function AudioEngine() {
         title: current.name,
         artist: `${current.city}, ${current.country}`,
         album: DEFAULT_TITLE,
+        artwork: MEDIA_SESSION_ARTWORK,
       });
     }
   }, [current]);

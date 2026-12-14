@@ -193,6 +193,22 @@ describe("useRadioStore", () => {
       expect(paused).toBe(true);
       expect(useRadioStore.getState().status).toBe("paused");
     });
+
+    it("retryCurrent() is a no-op with no station selected", () => {
+      useRadioStore.getState().retryCurrent();
+      expect(useRadioStore.getState().status).toBe("idle");
+      expect(useRadioStore.getState().errorMessage).toBeNull();
+    });
+
+    it("retryCurrent() reloads the current station and clears errorMessage", () => {
+      useRadioStore.getState().selectStation(station);
+      useRadioStore.getState().setStatus("error", "Stream unavailable");
+      useRadioStore.getState().retryCurrent();
+      const s = useRadioStore.getState();
+      expect(s.status).toBe("loading");
+      expect(s.errorMessage).toBeNull();
+      expect(s.current?.id).toBe("test-station");
+    });
   });
 
   describe("last-station rehydration (issue #18)", () => {

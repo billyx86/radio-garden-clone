@@ -20,6 +20,7 @@ type RadioState = {
   setAudioEl: (el: HTMLAudioElement | null) => void;
   selectStation: (station: Station) => void;
   play: () => void;
+  retryCurrent: () => void;
   pause: () => void;
   togglePlay: () => void;
   setVolume: (v: number) => void;
@@ -63,6 +64,14 @@ export const useRadioStore = create<RadioState>()(
       },
 
       play: () => {
+        if (!get().current) return;
+        set({ status: "loading", errorMessage: null });
+      },
+
+      // Explicit retry path from the error banner (issue #28): transitions
+      // back to "loading" with errorMessage cleared so AudioEngine's load
+      // effect re-attempts the current station (same code path as play).
+      retryCurrent: () => {
         if (!get().current) return;
         set({ status: "loading", errorMessage: null });
       },

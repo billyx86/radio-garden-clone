@@ -164,6 +164,12 @@ describe("AudioEngine Media Session integration (issue #21)", () => {
     expect(fakeMediaSession.metadata?.title).toBe("FIP");
     expect(fakeMediaSession.metadata?.artist).toBe("Paris, France");
     expect(fakeMediaSession.metadata?.album).toBe("Radio Garden");
+    expect(fakeMediaSession.metadata?.artwork).toHaveLength(1);
+    expect(fakeMediaSession.metadata?.artwork[0]?.src).toMatch(
+      /^data:image\/svg\+xml,.+/
+    );
+    expect(fakeMediaSession.metadata?.artwork[0]?.sizes).toBe("512x512");
+    expect(fakeMediaSession.metadata?.artwork[0]?.type).toBe("image/svg+xml");
 
     act(() => {
       useRadioStore.setState({ current: kexpStation, status: "idle" });
@@ -178,46 +184,87 @@ describe("AudioEngine Media Session integration (issue #21)", () => {
     expect(fakeMediaSession.metadata).toBeNull();
   });
 
-  it("wires play/pause handlers to store togglePlay and registers no-op seek/stop handlers", () => {
-    const togglePlaySpy = vi.spyOn(useRadioStore.getState(), "togglePlay");
-    const { unmount } = render(<AudioEngine />);
-
-    const playHandler = fakeMediaSession.handlers.get("play");
-    const pauseHandler = fakeMediaSession.handlers.get("pause");
-    const seekBackward = fakeMediaSession.handlers.get("seekbackward");
-    const seekForward = fakeMediaSession.handlers.get("seekforward");
-    const stopHandler = fakeMediaSession.handlers.get("stop");
-
-    expect(typeof playHandler).toBe("function");
-    expect(typeof pauseHandler).toBe("function");
-    expect(typeof seekBackward).toBe("function");
-    expect(typeof seekForward).toBe("function");
-    expect(typeof stopHandler).toBe("function");
-
-    act(() => {
-      playHandler?.({ action: "play" });
-      pauseHandler?.({ action: "pause" });
+  it("wires play/pause handlers to independent store play/pause actions and registers no-op seek/stop handlers", () => {
+    const original = {
+      play: useRadioStore.getState().play,
+      pause: useRadioStore.getState().pause,
+      togglePlay: useRadioStore.getState().togglePlay,
+    };
+    const playSpy = vi.fn(original.play);
+    const pauseSpy = vi.fn(original.pause);
+    const togglePlaySpy = vi.fn(original.togglePlay);
+    useRadioStore.setState({
+      current: fipStation,
+      status: "paused",
+      play: playSpy,
+      pause: pauseSpy,
+      togglePlay: togglePlaySpy,
     });
-    expect(togglePlaySpy).toHaveBeenCalledTimes(2);
 
-    // Live radio: seek/stop handlers are no-ops and do not throw or call togglePlay
-    expect(() => {
-      seekBackward?.({ action: "seekbackward" });
-      seekForward?.({ action: "seekforward" });
-      stopHandler?.({ action: "stop" });
-    }).not.toThrow();
-    expect(togglePlaySpy).toHaveBeenCalledTimes(2);
+    try {
+      const { unmount } = render(<AudioEngine />);
 
-    unmount();
-    expect(fakeMediaSession.handlers.get("play")).toBeNull();
-    expect(fakeMediaSession.handlers.get("pause")).toBeNull();
-    expect(fakeMediaSession.handlers.get("seekbackward")).toBeNull();
-    expect(fakeMediaSession.handlers.get("seekforward")).toBeNull();
-    expect(fakeMediaSession.handlers.get("stop")).toBeNull();
-    expect(fakeMediaSession.metadata).toBeNull();
-    expect(fakeMediaSession.playbackState).toBe("none");
+      const playHandler = fakeMediaSession.handlers.get("play");
+      const pauseHandler = fakeMediaSession.handlers.get("pause");
+      const seekBackward = fakeMediaSession.handlers.get("seekbackward");
+      const seekForward = fakeMediaSession.handlers.get("seekforward");
+      const stopHandler = fakeMediaSession.handlers.get("stop");
 
-    togglePlaySpy.mockRestore();
+      expect(typeof playHandler).toBe("function");
+      expect(typeof pauseHandler).toBe("function");
+      expect(typeof seekBackward).toBe("function");
+      expect(typeof seekForward).toBe("function");
+      expect(typeof stopHandler).toBe("function");
+
+      // Play when paused calls play() and not togglePlay()
+      act(() => {
+        playHandler?.({ action: "play" });
+      });
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      expect(pauseSpy).not.toHaveBeenCalled();
+      expect(togglePlaySpy).not.toHaveBeenCalled();
+
+      // Play when already playing is a no-op (must not pause or re-trigger play)
+      act(() => {
+        useRadioStore.setState({ status: "playing" });
+      });
+      act(() => {
+        playHandler?.({ action: "play" });
+      });
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      expect(pauseSpy).not.toHaveBeenCalled();
+      expect(togglePlaySpy).not.toHaveBeenCalled();
+      expect(useRadioStore.getState().status).toBe("playing");
+
+      // Pause calls pause() and not togglePlay()
+      act(() => {
+        pauseHandler?.({ action: "pause" });
+      });
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      expect(togglePlaySpy).not.toHaveBeenCalled();
+      expect(useRadioStore.getState().status).toBe("paused");
+
+      // Live radio: seek/stop handlers are no-ops and do not throw or call store actions
+      expect(() => {
+        seekBackward?.({ action: "seekbackward" });
+        seekForward?.({ action: "seekforward" });
+        stopHandler?.({ action: "stop" });
+      }).not.toThrow();
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      expect(togglePlaySpy).not.toHaveBeenCalled();
+
+      unmount();
+      expect(fakeMediaSession.handlers.get("play")).toBeNull();
+      expect(fakeMediaSession.handlers.get("pause")).toBeNull();
+      expect(fakeMediaSession.handlers.get("seekbackward")).toBeNull();
+      expect(fakeMediaSession.handlers.get("seekforward")).toBeNull();
+      expect(fakeMediaSession.handlers.get("stop")).toBeNull();
+      expect(fakeMediaSession.metadata).toBeNull();
+      expect(fakeMediaSession.playbackState).toBe("none");
+    } finally {
+      useRadioStore.setState(original);
+    }
   });
 
   it("updates document.title while playing and resets on pause, station change, and unmount", () => {

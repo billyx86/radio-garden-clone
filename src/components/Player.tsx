@@ -17,6 +17,7 @@ export function Player() {
   const muted = useRadioStore((s) => s.muted);
   const errorMessage = useRadioStore((s) => s.errorMessage);
   const togglePlay = useRadioStore((s) => s.togglePlay);
+  const retryCurrent = useRadioStore((s) => s.retryCurrent);
   const setVolume = useRadioStore((s) => s.setVolume);
   const toggleMute = useRadioStore((s) => s.toggleMute);
   const toggleFavorite = useRadioStore((s) => s.toggleFavorite);
@@ -63,12 +64,21 @@ export function Player() {
         {isError && (
           <div
             data-testid="player-error"
-            className="mb-2 flex items-start gap-2 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs text-red-300"
+            className="mb-2 flex items-center gap-2 rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs text-red-300"
           >
-            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="leading-snug">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 leading-snug">
               {errorMessage || "Stream unavailable. Try another station."}
             </span>
+            <button
+              type="button"
+              data-testid="player-retry"
+              onClick={retryCurrent}
+              aria-label="Retry stream"
+              className="shrink-0 rounded-md bg-red-500/20 px-2.5 py-1 font-medium text-red-100 transition hover:bg-red-500/30 active:scale-95"
+            >
+              Retry
+            </button>
           </div>
         )}
 
