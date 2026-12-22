@@ -9,6 +9,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useRadioStore } from "../store/radio";
+import { ERROR_MESSAGE } from "../lib/streamRetry";
 
 export function Player() {
   const current = useRadioStore((s) => s.current);
@@ -68,7 +69,7 @@ export function Player() {
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 flex-1 leading-snug">
-              {errorMessage || "Stream unavailable. Try another station."}
+              {errorMessage || ERROR_MESSAGE}
             </span>
             <button
               type="button"
