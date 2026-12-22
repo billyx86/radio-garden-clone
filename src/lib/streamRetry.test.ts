@@ -77,4 +77,10 @@ describe("decideStreamRetry", () => {
   it("hls gets a larger budget than plain audio (startLoad is cheap, reload is not)", () => {
     expect(MAX_RETRIES["hls-network"]).toBeGreaterThan(MAX_RETRIES["audio-network"]);
   });
+
+  it("error banner copy mentions the inline Retry action (issue #33)", () => {
+    expect(ERROR_MESSAGE).toBe(
+      "Stream failed to load. Try Retry, or pick another station.",
+    );
+  });
 });

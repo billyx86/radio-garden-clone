@@ -26,7 +26,8 @@ export const MAX_RETRIES: Record<RetryKind, number> = {
 export const BASE_DELAY_MS = 1000;
 
 /** The banner copy used when a stream ultimately cannot be recovered. */
-export const ERROR_MESSAGE = "Stream failed to load. Try another station.";
+export const ERROR_MESSAGE =
+  "Stream failed to load. Try Retry, or pick another station.";
 
 export type RetryDecision =
   | { action: "retry"; delayMs: number; attempt: number }
