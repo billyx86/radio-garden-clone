@@ -22,7 +22,7 @@ Mobile-first **3D globe** of live radio stations — a cosmic Radio Garden-style
 
 ## How it works
 
-- **Media Session & Now Playing**: `AudioEngine` publishes the active station's name, city/country, album, and inline SVG cover artwork (`data:image/svg+xml`) via `navigator.mediaSession`, keeps `playbackState` and `document.title` in sync, and binds OS/headset `play` and `pause` actions to independent store handlers (`play` no-ops when already playing so a duplicate Play never pauses; seek/stop actions are live-radio no-ops).
+- **Media Session & Now Playing**: `AudioEngine` publishes the active station's name, city/country, album, and cover artwork (optional per-station `Station.artwork` when provided, falling back to an inline `data:image/svg+xml` emblem) via `navigator.mediaSession`, keeps `playbackState` and `document.title` in sync, and binds OS/headset `play` and `pause` actions to independent store handlers (`play` no-ops when already playing so a duplicate Play never pauses; seek/stop actions are live-radio no-ops).
 - **Bounded retry & error banner**: transient network failures run a bounded retry budget with backoff (`hls.startLoad()` for HLS, element reload for MP3/AAC) before surfacing the error banner. Once surfaced, the banner provides an inline **Retry** button that clears the error and re-attempts the current stream without switching stations.
 - **Persistence contract**: favorites, volume/mute, and the last selected station ID are stored in `localStorage` (`radio-garden-v1`). On reload, the station ID is resolved against the static catalog and restored as selected-not-playing (`status: "idle"`) with no autoplay; stale IDs clear only the selection while preserving favorites and volume.
 
@@ -40,7 +40,7 @@ Then open the app (dev server binds all interfaces on port 8080).
 ```bash
 npm run build    # production build → dist/
 npm run typecheck
-npm test         # vitest suite (105 tests over the store, components, retry decision, audio engine and media session)
+npm test         # vitest suite (107 tests over the store, components, retry decision, audio engine and media session)
 ```
 
 ## Stack

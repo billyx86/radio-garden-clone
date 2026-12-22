@@ -184,6 +184,77 @@ describe("AudioEngine Media Session integration (issue #21)", () => {
     expect(fakeMediaSession.metadata).toBeNull();
   });
 
+  it("uses station artwork when provided and falls back to the static SVG when absent (issue #32)", () => {
+    const stationWithFullArtwork: Station = {
+      ...fipStation,
+      id: "fip-art",
+      artwork: {
+        src: "https://example.com/art/fip.png",
+        width: 256,
+        height: 256,
+        type: "image/png",
+      },
+    };
+    const stationWithMinimalArtwork: Station = {
+      ...kexpStation,
+      id: "kexp-art",
+      artwork: {
+        src: "https://example.com/art/kexp.webp",
+      },
+    };
+    const stationWithBlankArtwork: Station = {
+      ...fipStation,
+      id: "fip-blank-art",
+      artwork: {
+        src: "   ",
+      },
+    };
+
+    render(<AudioEngine />);
+
+    // With full per-station artwork (src, width/height -> sizes, type)
+    act(() => {
+      useRadioStore.setState({ current: stationWithFullArtwork, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata?.artwork).toEqual([
+      {
+        src: "https://example.com/art/fip.png",
+        sizes: "256x256",
+        type: "image/png",
+      },
+    ]);
+
+    // With minimal per-station artwork (src only; omits sizes/type)
+    act(() => {
+      useRadioStore.setState({ current: stationWithMinimalArtwork, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata?.artwork).toEqual([
+      {
+        src: "https://example.com/art/kexp.webp",
+      },
+    ]);
+
+    // Without artwork -> reverts to the default inline SVG fallback
+    act(() => {
+      useRadioStore.setState({ current: fipStation, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata?.artwork).toHaveLength(1);
+    expect(fakeMediaSession.metadata?.artwork[0]?.src).toMatch(
+      /^data:image\/svg\+xml,.+/
+    );
+    expect(fakeMediaSession.metadata?.artwork[0]?.sizes).toBe("512x512");
+    expect(fakeMediaSession.metadata?.artwork[0]?.type).toBe("image/svg+xml");
+
+    // Blank artwork src -> also falls back to the default inline SVG
+    act(() => {
+      useRadioStore.setState({ current: stationWithBlankArtwork, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata?.artwork).toHaveLength(1);
+    expect(fakeMediaSession.metadata?.artwork[0]?.src).toMatch(
+      /^data:image\/svg\+xml,.+/
+    );
+  });
+
   it("wires play/pause handlers to independent store play/pause actions and registers no-op seek/stop handlers", () => {
     const original = {
       play: useRadioStore.getState().play,

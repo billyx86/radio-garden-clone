@@ -62,6 +62,7 @@ const { FakeHls, hlsState } = vi.hoisted(() => {
 vi.mock("hls.js", () => ({ default: FakeHls }));
 
 import { AudioEngine } from "./AudioEngine";
+import { ERROR_MESSAGE } from "../lib/streamRetry";
 import { useRadioStore } from "../store/radio";
 
 const hlsStation: Station = {
@@ -180,9 +181,7 @@ describe("AudioEngine bounded stream retry (issue #16)", () => {
     });
     const s = useRadioStore.getState();
     expect(s.status).toBe("error");
-    expect(s.errorMessage).toBe(
-      "Stream failed to load. Try another station.",
-    );
+    expect(s.errorMessage).toBe(ERROR_MESSAGE);
     expect(hls.startLoadCount).toBe(2); // no further retries
   });
 
@@ -197,9 +196,7 @@ describe("AudioEngine bounded stream retry (issue #16)", () => {
 
     const s = useRadioStore.getState();
     expect(s.status).toBe("error");
-    expect(s.errorMessage).toBe(
-      "Stream failed to load. Try another station.",
-    );
+    expect(s.errorMessage).toBe(ERROR_MESSAGE);
     expect(hls.startLoadCount).toBe(0);
   });
 

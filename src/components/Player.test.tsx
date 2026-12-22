@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Player } from "./Player";
+import { ERROR_MESSAGE } from "../lib/streamRetry";
 import { useRadioStore } from "../store/radio";
 import type { Station } from "../data/stations";
 
@@ -156,19 +157,19 @@ describe("Player", () => {
     useRadioStore.setState({
       current: testStation,
       status: "error",
-      errorMessage: "Stream failed to load. Try another station.",
+      errorMessage: "HLS not supported in this browser.",
     });
 
     const { getByTestId, queryByTestId } = render(<Player />);
     expect(getByTestId("player-error").textContent).toContain(
-      "Stream failed to load. Try another station."
+      "HLS not supported in this browser."
     );
 
     act(() => {
       useRadioStore.setState({ errorMessage: null });
     });
     expect(getByTestId("player-error").textContent).toContain(
-      "Stream unavailable. Try another station."
+      "Stream failed to load. Try Retry, or pick another station."
     );
 
     act(() => {
@@ -183,7 +184,7 @@ describe("Player", () => {
     useRadioStore.setState({
       current: testStation,
       status: "error",
-      errorMessage: "Stream failed to load. Try another station.",
+      errorMessage: ERROR_MESSAGE,
       retryCurrent: retrySpy,
     });
 
@@ -194,7 +195,7 @@ describe("Player", () => {
 
       expect(banner.contains(retryBtn)).toBe(true);
       expect(banner.textContent).toContain(
-        "Stream failed to load. Try another station."
+        "Stream failed to load. Try Retry, or pick another station."
       );
       expect(retryBtn.getAttribute("aria-label")).toBe("Retry stream");
       expect(retryBtn.disabled).toBe(false);

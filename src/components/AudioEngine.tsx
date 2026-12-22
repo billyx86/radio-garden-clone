@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import Hls from "hls.js";
+import type { Station } from "../data/stations";
 import { useRadioStore, type PlayStatus } from "../store/radio";
 import {
   decideStreamRetry,
@@ -9,7 +10,8 @@ import {
 
 const DEFAULT_TITLE = "Radio Garden";
 
-// Static inline SVG cover art for Media Session Now Playing surfaces (issue #27).
+// Default static inline SVG cover art for Media Session Now Playing surfaces
+// when a station does not define its own `artwork` (issues #27, #32).
 // MediaMetadata requires data: or absolute URLs; an inline data: URL works under
 // any deployment base path without extra static assets or asset pipeline config.
 const MEDIA_SESSION_ARTWORK: MediaImage[] = [
@@ -27,6 +29,27 @@ const MEDIA_SESSION_ARTWORK: MediaImage[] = [
     type: "image/svg+xml",
   },
 ];
+
+function resolveMediaSessionArtwork(station: Station): MediaImage[] {
+  const art = station.artwork;
+  const src = art?.src.trim();
+  if (!art || !src) return MEDIA_SESSION_ARTWORK;
+
+  const image: MediaImage = { src };
+  if (
+    typeof art.width === "number" &&
+    typeof art.height === "number" &&
+    art.width > 0 &&
+    art.height > 0
+  ) {
+    image.sizes = `${art.width}x${art.height}`;
+  }
+  const type = art.type?.trim();
+  if (type) {
+    image.type = type;
+  }
+  return [image];
+}
 
 function isHlsUrl(url: string) {
   return /\.m3u8(\?|$)/i.test(url);
@@ -363,7 +386,7 @@ export function AudioEngine() {
         title: current.name,
         artist: `${current.city}, ${current.country}`,
         album: DEFAULT_TITLE,
-        artwork: MEDIA_SESSION_ARTWORK,
+        artwork: resolveMediaSessionArtwork(current),
       });
     }
   }, [current]);
