@@ -1,3 +1,10 @@
+export type StationArtwork = {
+  src: string;
+  width?: number;
+  height?: number;
+  type?: string;
+};
+
 export type Station = {
   id: string;
   name: string;
@@ -7,6 +14,7 @@ export type Station = {
   lng: number;
   streamUrl: string;
   tags?: string[];
+  artwork?: StationArtwork;
 };
 
 /** Curated real stations with known HTTPS stream URLs. */
