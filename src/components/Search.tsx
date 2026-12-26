@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { Heart, Search as SearchIcon, X } from "lucide-react";
-import { stations, applyFilters, searchFacets } from "../data/stations";
+import { getCatalogStations, applyFilters, searchFacets } from "../data/stations";
 import { useRadioStore } from "../store/radio";
 import { StationList } from "./StationList";
 
@@ -25,19 +25,21 @@ export function Search() {
   const sheetRef = useRef<HTMLDivElement>(null);
   const wasOpenRef = useRef(false);
 
+  const catalog = useMemo(() => getCatalogStations(), []);
+
   const facets = useMemo(
-    () => searchFacets(stations, query, genre, region),
-    [query, genre, region]
+    () => searchFacets(catalog, query, genre, region),
+    [catalog, query, genre, region]
   );
 
   const results = useMemo(() => {
-    const base = applyFilters(stations, query, genre, region);
+    const base = applyFilters(catalog, query, genre, region);
     if (tab === "favorites") {
       const favSet = new Set(favorites);
       return base.filter((s) => favSet.has(s.id));
     }
     return base;
-  }, [query, tab, favorites, genre, region]);
+  }, [catalog, query, tab, favorites, genre, region]);
 
   const clampedActiveIndex =
     results.length === 0 ? 0 : Math.min(activeIndex, results.length - 1);
@@ -118,7 +120,7 @@ export function Search() {
           </button>
           <div className="glass flex h-11 items-center rounded-2xl px-3 text-xs font-medium tracking-wide text-radio">
             <span className="radio-dot-live mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-radio" />
-            {stations.length}
+            {catalog.length}
           </div>
         </div>
       </div>

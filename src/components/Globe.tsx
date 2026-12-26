@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from "rea
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, Stars } from "@react-three/drei";
 import * as THREE from "three";
-import { stations, type Station } from "../data/stations";
+import { getCatalogStations, type Station } from "../data/stations";
 import { cameraPosForStation, latLngToVector3 } from "../lib/geo";
 import { useRadioStore } from "../store/radio";
 
@@ -173,7 +173,7 @@ function CameraFlyer() {
 
   useEffect(() => {
     if (!flyToId) return;
-    const station = stations.find((s) => s.id === flyToId);
+    const station = getCatalogStations().find((s) => s.id === flyToId);
     if (!station) {
       clearFlyTo();
       return;
@@ -229,6 +229,7 @@ function Scene() {
   const current = useRadioStore((s) => s.current);
   const setUserInteracting = useRadioStore((s) => s.setUserInteracting);
   const controlsRef = useRef<ControlsHandle | null>(null);
+  const catalog = useMemo(() => getCatalogStations(), []);
 
   return (
     <>
@@ -250,7 +251,7 @@ function Scene() {
       <Earth />
       <Atmosphere />
 
-      {stations.map((s) => (
+      {catalog.map((s) => (
         <StationMarker
           key={s.id}
           station={s}
