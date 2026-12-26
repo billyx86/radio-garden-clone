@@ -120,6 +120,66 @@ export const stations: Station[] = [
 ];
 
 /**
+ * Query parameter enabling the opt-in, test-only Media Session artwork fixture
+ * station (`?artwork-fixture=1`, issue #35). Never enabled by default so the
+ * production catalog (`stations`) remains untouched.
+ */
+export const ARTWORK_FIXTURE_QUERY_PARAM = "artwork-fixture";
+
+/**
+ * Test-only fixture station prepended by `getCatalogStations()` when the URL
+ * carries `?artwork-fixture=1` (issue #35). Uses an inline SVG data URI for
+ * `artwork` and a `.test` stream URL so Playwright e2e tests can stub the
+ * stream and exercise the real per-station Media Session artwork path offline
+ * without modifying the curated production catalog.
+ */
+export const ARTWORK_FIXTURE_STATION: Station = {
+  id: "fixture-artwork",
+  name: "Fixture Artwork Radio",
+  city: "Greenwich",
+  country: "UK",
+  lat: 51.4769,
+  lng: 0,
+  streamUrl: "https://fixture.radio-garden.test/artwork.mp3",
+  tags: ["fixture"],
+  artwork: {
+    src:
+      "data:image/svg+xml," +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
+          '<rect width="512" height="512" rx="64" fill="#1e1b4b"/>' +
+          '<circle cx="256" cy="256" r="128" fill="#38bdf8"/>' +
+          "</svg>"
+      ),
+    width: 512,
+    height: 512,
+    type: "image/svg+xml",
+  },
+};
+
+/**
+ * Returns the catalog stations used by the app (Globe, Search, and persisted
+ * station resolution). Returns the curated `stations` array unchanged unless
+ * the URL query explicitly opts into the test-only artwork fixture via
+ * `?artwork-fixture=1` (issue #35).
+ */
+export function getCatalogStations(search?: string): Station[] {
+  const query =
+    search ??
+    (typeof window !== "undefined" &&
+    typeof window.location?.search === "string"
+      ? window.location.search
+      : "");
+  if (
+    query &&
+    new URLSearchParams(query).get(ARTWORK_FIXTURE_QUERY_PARAM) === "1"
+  ) {
+    return [ARTWORK_FIXTURE_STATION, ...stations];
+  }
+  return stations;
+}
+
+/**
  * Text query (matched against name, city, country and tags) plus optional
  * genre (exact tag match) and region (exact country match) filters.
  * The query and the two filters combine with AND.

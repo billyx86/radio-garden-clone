@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { stations, type Station } from "../data/stations";
+import { getCatalogStations, type Station } from "../data/stations";
 
 export type PlayStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -155,7 +155,7 @@ export const useRadioStore = create<RadioState>()(
         // resolve it against the in-repo dataset. A stale id (station
         // removed) or no id at all means no selection is restored.
         const restored = p.currentId
-          ? (stations.find((s) => s.id === p.currentId) ?? null)
+          ? (getCatalogStations().find((s) => s.id === p.currentId) ?? null)
           : null;
         return {
           ...currentState,

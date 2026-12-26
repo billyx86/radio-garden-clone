@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, searchFacets, stationFacets, stations } from "./stations";
+import {
+  ARTWORK_FIXTURE_QUERY_PARAM,
+  ARTWORK_FIXTURE_STATION,
+  applyFilters,
+  getCatalogStations,
+  searchFacets,
+  stationFacets,
+  stations,
+} from "./stations";
 
 describe("stations dataset integrity", () => {
   it("has a healthy number of stations", () => {
@@ -278,5 +286,26 @@ describe("searchFacets", () => {
     ];
     const { genres } = searchFacets(items, "", null, "Nowhere");
     expect(genres).toEqual([]);
+  });
+});
+
+describe("getCatalogStations opt-in artwork fixture (#35)", () => {
+  it("returns the base stations catalog unchanged by default", () => {
+    expect(getCatalogStations("")).toBe(stations);
+    expect(getCatalogStations("?foo=bar")).toBe(stations);
+    expect(getCatalogStations(`?${ARTWORK_FIXTURE_QUERY_PARAM}=0`)).toBe(stations);
+  });
+
+  it("prepends the test-only artwork fixture only when ?artwork-fixture=1 is present", () => {
+    const withFixture = getCatalogStations(`?${ARTWORK_FIXTURE_QUERY_PARAM}=1`);
+    expect(withFixture).toHaveLength(stations.length + 1);
+    expect(withFixture[0]).toBe(ARTWORK_FIXTURE_STATION);
+    expect(withFixture.slice(1)).toEqual(stations);
+    expect(ARTWORK_FIXTURE_STATION.artwork).toMatchObject({
+      width: 512,
+      height: 512,
+      type: "image/svg+xml",
+    });
+    expect(ARTWORK_FIXTURE_STATION.artwork?.src).toMatch(/^data:image\/svg\+xml,.+/);
   });
 });
