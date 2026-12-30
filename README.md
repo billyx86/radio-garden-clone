@@ -44,6 +44,11 @@ Mobile-first **3D globe** of live radio stations — a cosmic Radio Garden-style
     },
   }
   ```
+
+  **Missing & broken artwork behavior**:
+  - Absent or blank `artwork.src` falls back to the built-in inline SVG emblem (`data:image/svg+xml`).
+  - A malformed `artwork.src` (anything other than an absolute `http(s)://` URL or `data:image/...` URI) is rejected at metadata time and falls back to the same inline SVG emblem.
+  - A valid-but-unloadable artwork URL (e.g. HTTP 404 or non-image response) is emitted as-is to `navigator.mediaSession` and the browser fails to load it silently — no error banner is shown and stream playback is unaffected (see [e2e/artwork-session.spec.ts](e2e/artwork-session.spec.ts)).
 - **Bounded retry & error banner**: transient network failures run a bounded retry budget with backoff (`hls.startLoad()` for HLS, element reload for MP3/AAC) before surfacing the error banner. Once surfaced, the banner provides an inline **Retry** button that clears the error and re-attempts the current stream without switching stations.
 - **Persistence contract**: favorites, volume/mute, and the last selected station ID are stored in `localStorage` (`radio-garden-v1`). On reload, the station ID is resolved against the static catalog and restored as selected-not-playing (`status: "idle"`) with no autoplay; stale IDs clear only the selection while preserving favorites and volume.
 
@@ -61,11 +66,11 @@ Then open the app (dev server binds all interfaces on port 8080).
 ```bash
 npm run build    # production build → dist/
 npm run typecheck
-npm test         # vitest suite (109 tests over the store, components, retry decision, audio engine and media session)
+npm test         # vitest suite (110 tests over the store, components, retry decision, audio engine and media session)
 E2E_PORT=8181 npm run test:e2e  # Playwright e2e suite (stubbed streams; e2e/artwork-session.spec.ts opts into ?artwork-fixture=1)
 ```
 
-> The `?artwork-fixture=1` query parameter is a test-only opt-in hook (`getCatalogStations()` in `src/data/stations.ts`) used by `e2e/artwork-session.spec.ts` to exercise per-station Media Session artwork; without it, the production catalog is unchanged.
+> The `?artwork-fixture=1` and `?artwork-broken=1` query parameters are test-only opt-in hooks (`getCatalogStations()` in `src/data/stations.ts`) used by `e2e/artwork-session.spec.ts` to exercise per-station Media Session artwork and unloadable-artwork handling; without them, the production catalog is unchanged.
 
 ## Stack
 
