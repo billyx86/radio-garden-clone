@@ -30,10 +30,22 @@ const MEDIA_SESSION_ARTWORK: MediaImage[] = [
   },
 ];
 
+function isValidArtworkSrc(src: string): boolean {
+  if (/^data:image\/[a-z0-9.+-]+(?:;[^,]*)*,[\s\S]+/i.test(src)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(src);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function resolveMediaSessionArtwork(station: Station): MediaImage[] {
   const art = station.artwork;
   const src = art?.src.trim();
-  if (!art || !src) return MEDIA_SESSION_ARTWORK;
+  if (!art || !src || !isValidArtworkSrc(src)) return MEDIA_SESSION_ARTWORK;
 
   const image: MediaImage = { src };
   if (
