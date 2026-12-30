@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ARTWORK_BROKEN_FIXTURE_QUERY_PARAM,
+  ARTWORK_BROKEN_FIXTURE_STATION,
   ARTWORK_FIXTURE_QUERY_PARAM,
   ARTWORK_FIXTURE_STATION,
   stations,
@@ -25,15 +27,29 @@ const MP3 = readFileSync(join(here, "fixtures", "sine.mp3"));
 const isHls = (url: string) => /\.m3u8(\?|$)/i.test(url);
 const STUBBED_MP3_URLS = new Set([
   ARTWORK_FIXTURE_STATION.streamUrl,
+  ARTWORK_BROKEN_FIXTURE_STATION.streamUrl,
   ...stations.filter((s) => !isHls(s.streamUrl)).map((s) => s.streamUrl),
 ]);
 
 const player = (page: Page) => page.locator('[data-testid="player"]');
 
-async function bootApp(page: Page, path = "/") {
+type StubResponse = {
+  status: number;
+  contentType: string;
+  body: string | Buffer;
+};
+
+async function bootApp(
+  page: Page,
+  path = "/",
+  extraRoutes: Record<string, StubResponse> = {},
+) {
   await page.route("**/*", async (route) => {
     const url = route.request().url();
     if (url.startsWith("http://localhost")) return route.continue();
+    if (url in extraRoutes) {
+      return route.fulfill(extraRoutes[url]);
+    }
     if (STUBBED_MP3_URLS.has(url)) {
       return route.fulfill({ status: 200, contentType: "audio/mpeg", body: MP3 });
     }
@@ -139,4 +155,79 @@ test.describe("Media Session per-station artwork (e2e, issue #35)", () => {
     expect(metadata?.artwork[0]?.sizes).toBe("512x512");
     expect(metadata?.artwork[0]?.type).toBe("image/svg+xml");
   });
+});
+
+test.describe("Media Session broken artwork handling (e2e, issue #38)", () => {
+  const brokenArt = ARTWORK_BROKEN_FIXTURE_STATION.artwork!;
+  const expectedSizes = `${brokenArt.width}x${brokenArt.height}`;
+
+  const cases: Array<{ name: string; response: StubResponse }> = [
+    {
+      name: "HTTP 404 artwork response",
+      response: {
+        status: 404,
+        contentType: "text/plain",
+        body: "Not Found",
+      },
+    },
+    {
+      name: "garbage text/html artwork body",
+      response: {
+        status: 200,
+        contentType: "text/html",
+        body: "<html><body>not an image</body></html>",
+      },
+    },
+  ];
+
+  for (const { name, response } of cases) {
+    test(`keeps playing with no error banner and passes through metadata on ${name}`, async ({
+      page,
+    }) => {
+      const pageErrors: Error[] = [];
+      page.on("pageerror", (err) => pageErrors.push(err));
+
+      await bootApp(page, `/?${ARTWORK_BROKEN_FIXTURE_QUERY_PARAM}=1`, {
+        [brokenArt.src]: response,
+      });
+      await selectStation(
+        page,
+        ARTWORK_BROKEN_FIXTURE_STATION.id,
+        ARTWORK_BROKEN_FIXTURE_STATION.name,
+      );
+
+      await expect(player(page)).toHaveAttribute("data-status", "playing");
+      await expect(page.locator('[data-testid="player-error"]')).toHaveCount(0);
+      await expect(
+        page.locator('[data-testid="player-station-name"]'),
+      ).toBeVisible();
+      await expect(
+        page.locator('[data-testid="player-station-name"]'),
+      ).toHaveText(ARTWORK_BROKEN_FIXTURE_STATION.name);
+
+      await expect
+        .poll(() => readMediaSessionMetadata(page))
+        .toEqual({
+          title: ARTWORK_BROKEN_FIXTURE_STATION.name,
+          artist: `${ARTWORK_BROKEN_FIXTURE_STATION.city}, ${ARTWORK_BROKEN_FIXTURE_STATION.country}`,
+          album: "Radio Garden",
+          artwork: [
+            {
+              src: brokenArt.src,
+              sizes: expectedSizes,
+              type: brokenArt.type,
+            },
+          ],
+        });
+
+      // Headless Chromium without a GPU throws an uncaught WebGL context error
+      // when mounting the Three.js globe (<Canvas>); tolerate that known
+      // environmental error while ensuring no other uncaught page errors occur.
+      expect(
+        pageErrors.filter(
+          (e) => !e.message.includes("Error creating WebGL context"),
+        ),
+      ).toEqual([]);
+    });
+  }
 });
