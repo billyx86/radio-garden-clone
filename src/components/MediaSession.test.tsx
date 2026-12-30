@@ -255,6 +255,81 @@ describe("AudioEngine Media Session integration (issue #21)", () => {
     );
   });
 
+  it("falls back to the default inline SVG when artwork src is malformed or uses an unsupported scheme (issue #38)", () => {
+    const malformedSrcs = [
+      "not a url",
+      "ftp://example.com/x.png",
+      "javascript:alert(1)",
+      "/relative/artwork.png",
+      "data:text/html,<h1>not-an-image</h1>",
+      "data:image/png",
+    ];
+
+    render(<AudioEngine />);
+
+    for (const [i, badSrc] of malformedSrcs.entries()) {
+      const station: Station = {
+        ...fipStation,
+        id: `fip-malformed-${i}`,
+        artwork: {
+          src: badSrc,
+          width: 256,
+          height: 256,
+          type: "image/png",
+        },
+      };
+      act(() => {
+        useRadioStore.setState({ current: station, status: "idle" });
+      });
+      expect(fakeMediaSession.metadata?.artwork).toHaveLength(1);
+      expect(fakeMediaSession.metadata?.artwork[0]?.src).toMatch(
+        /^data:image\/svg\+xml,.+/
+      );
+      expect(fakeMediaSession.metadata?.artwork[0]?.sizes).toBe("512x512");
+      expect(fakeMediaSession.metadata?.artwork[0]?.type).toBe("image/svg+xml");
+    }
+
+    // Valid http:// and data:image/... sources are still emitted as-is
+    const httpStation: Station = {
+      ...kexpStation,
+      id: "kexp-http-art",
+      artwork: {
+        src: "http://example.com/art/kexp.png",
+        width: 512,
+        height: 512,
+        type: "image/png",
+      },
+    };
+    act(() => {
+      useRadioStore.setState({ current: httpStation, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata?.artwork).toEqual([
+      {
+        src: "http://example.com/art/kexp.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
+    ]);
+
+    const dataUriStation: Station = {
+      ...fipStation,
+      id: "fip-data-art",
+      artwork: {
+        src: "data:image/png;base64,iVBORw0KGgo=",
+        type: "image/png",
+      },
+    };
+    act(() => {
+      useRadioStore.setState({ current: dataUriStation, status: "idle" });
+    });
+    expect(fakeMediaSession.metadata?.artwork).toEqual([
+      {
+        src: "data:image/png;base64,iVBORw0KGgo=",
+        type: "image/png",
+      },
+    ]);
+  });
+
   it("wires play/pause handlers to independent store play/pause actions and registers no-op seek/stop handlers", () => {
     const original = {
       play: useRadioStore.getState().play,

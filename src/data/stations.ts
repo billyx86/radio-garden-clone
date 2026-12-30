@@ -158,10 +158,40 @@ export const ARTWORK_FIXTURE_STATION: Station = {
 };
 
 /**
+ * Query parameter enabling the opt-in, test-only broken-artwork fixture
+ * station (`?artwork-broken=1`, issue #38). Never enabled by default so the
+ * production catalog (`stations`) remains untouched.
+ */
+export const ARTWORK_BROKEN_FIXTURE_QUERY_PARAM = "artwork-broken";
+
+/**
+ * Test-only fixture station prepended by `getCatalogStations()` when the URL
+ * carries `?artwork-broken=1` (issue #38). Uses a `.test` artwork URL that
+ * Playwright routes to 404 or non-image responses to verify silent browser-side
+ * artwork load failure without affecting playback.
+ */
+export const ARTWORK_BROKEN_FIXTURE_STATION: Station = {
+  id: "fixture-artwork-broken",
+  name: "Broken Artwork Radio",
+  city: "Leeds",
+  country: "UK",
+  lat: 53.8008,
+  lng: -1.5491,
+  streamUrl: "https://fixture.radio-garden.test/broken.mp3",
+  tags: ["fixture"],
+  artwork: {
+    src: "https://fixture.radio-garden.test/broken-artwork.png",
+    width: 512,
+    height: 512,
+    type: "image/png",
+  },
+};
+
+/**
  * Returns the catalog stations used by the app (Globe, Search, and persisted
  * station resolution). Returns the curated `stations` array unchanged unless
- * the URL query explicitly opts into the test-only artwork fixture via
- * `?artwork-fixture=1` (issue #35).
+ * the URL query explicitly opts into a test-only artwork fixture via
+ * `?artwork-fixture=1` (issue #35) or `?artwork-broken=1` (issue #38).
  */
 export function getCatalogStations(search?: string): Station[] {
   const query =
@@ -170,13 +200,17 @@ export function getCatalogStations(search?: string): Station[] {
     typeof window.location?.search === "string"
       ? window.location.search
       : "");
-  if (
-    query &&
-    new URLSearchParams(query).get(ARTWORK_FIXTURE_QUERY_PARAM) === "1"
-  ) {
-    return [ARTWORK_FIXTURE_STATION, ...stations];
+  if (!query) return stations;
+
+  const params = new URLSearchParams(query);
+  const fixtures: Station[] = [];
+  if (params.get(ARTWORK_FIXTURE_QUERY_PARAM) === "1") {
+    fixtures.push(ARTWORK_FIXTURE_STATION);
   }
-  return stations;
+  if (params.get(ARTWORK_BROKEN_FIXTURE_QUERY_PARAM) === "1") {
+    fixtures.push(ARTWORK_BROKEN_FIXTURE_STATION);
+  }
+  return fixtures.length ? [...fixtures, ...stations] : stations;
 }
 
 /**
