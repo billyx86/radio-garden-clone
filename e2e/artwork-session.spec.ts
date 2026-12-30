@@ -220,7 +220,14 @@ test.describe("Media Session broken artwork handling (e2e, issue #38)", () => {
           ],
         });
 
-      expect(pageErrors).toEqual([]);
+      // Headless Chromium without a GPU throws an uncaught WebGL context error
+      // when mounting the Three.js globe (<Canvas>); tolerate that known
+      // environmental error while ensuring no other uncaught page errors occur.
+      expect(
+        pageErrors.filter(
+          (e) => !e.message.includes("Error creating WebGL context"),
+        ),
+      ).toEqual([]);
     });
   }
 });
